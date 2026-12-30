@@ -1,6 +1,6 @@
 # R-Type · Inside the NEC V30
 
-An annotated disassembly of the Irem M72 World parent program. **[Explore the annotated V30 disassembly online](https://mikeybabes.github.io/R-Type/RType_V30.html)** or open **RType_V30.html** locally to explore the code without installing anything. **RType_V30.asm** is the editable GNU assembler source in Intel syntax. The HTML is a snapshot and does not update when you edit the source.
+An annotated disassembly of the Irem M72 World parent program. Open **RType_V30.html** locally to explore the code without installing anything. **RType_V30.asm** is the editable GNU assembler source in Intel syntax. The HTML is a snapshot and does not update when you edit the source.
 
 ## Follow one enemy from four bytes to the screen
 
@@ -68,9 +68,112 @@ The first trigger and reset can both lead to shots. The first delay comes from a
 | 193C4 | Six panel descriptions lead to lists of relative tile edits. At 09154 the column changes without propagating carry to the row |
 | 1945C | Eighteen ships in the ending formation each select a script, starting Y and palette. The update completes the current step even when it advances the pointer |
 
+## Sixteen links on one track
+
+Choose **Ring** and follow one numbered marker. The controller at **06ECB** works through sixteen eight-byte records starting at **12E46**. The first reads as follows.
+
+| Offset | Word | Where it goes |
+| --- | --- | --- |
+| +00 | 030F | Starting X |
+| +02 | 00B9 | Starting Y |
+| +04 | 0000 | Gun selector for this link |
+| +06 | B78C | First movement byte at 1B78C |
+
+At **06EEE** every link gets A0BC in its route cursor. At **06EF4** each gets its own byte cursor. The first link starts 0122 hex bytes into the segment at **1B66A**. All sixteen share 649 bytes, including direction changes. One circuit takes 632 movement steps and returns to the starting coordinates. The list at **1A0BC** contains B66A, 0000, A0BC. The zero sends the interpreter back through A0BC and sets carry. The caller at **07037** continues around the track.
+
+An isolated run of the setup routine with sixteen available slots confirmed both cursors for every link at all four ranks. Watch BX on the fourth link. **06F19** switches it to twice the rank for the hit-point lookup. **06F29** then fetches the gun word from 10004 plus twice the rank. This is why a column heading alone can mislead.
+
+## When a missile reads a weapon pointer
+
+Choose **Weapons**. At **11B80** each of 24 slots has two states, three power levels and four colour columns. The byte offset is 30 hex times the slot, plus 18 hex when attached, plus eight times the zero-based power index, plus the colour offset. Columns 02 and 04 agree across all 144 rows. Of the 576 entries, 384 lead straight to the return at **03D59**. The dispatcher at **03D54** read 192 distinct entries in the sample. Exercising all 576 combinations separately gave the same target as the Python selector each time. Some combinations may never occur in play.
+
+Choose **Missile** and inspect the readers of **11E54**. A turn from 00 to FF indexes the exhaust offsets before the heading is masked to four bits. In hex, 11A58 + 4 × FF = 11E54. Both words here contain 3959. As near addresses in segment 0040 they point to **03D59**. As exhaust coordinates they give enormous offsets. The missile routine restores the position at **0399A** and masks the heading at **039A0** before drawing the body.
+
+| Heading before masking | Words read | Values | Paired reads in sample |
+| --- | --- | --- | --- |
+| FF | 11E54, 11E56 | 3959, 3959 | 15 at 03973 and 13 at 03C3D |
+| 10 | 11A98, 11A9A | 0000, 0480 | 2 at 03973 and 1 at 03C3D |
+
+Both turns were reproduced in isolation on the first path. The reads establish what the CPU does. They cannot tell us whether the programmers intended the effect.
+
+## The cave enemy and the disappearing difficulty setting
+
+Follow **073A2**. The rank selects one of four bytes at **1307A**. The choices are 0A, 0E, 12 and 1E. The CPU writes the result to SI+2F at **073A7**, clears two neighbouring counters, then writes a fixed 0A to SI+2F at **073B2**. The later comparison at **0741C** sees the fixed threshold if nothing else changes it. The lookup is real. The reason for overriding it is unknown.
+
+The next 128 bytes form four animation tables. The low two command bits select a fourteen-byte record at **19384**. Its sixth word supplies the animation base through **0FE2F**. Choices 0 through 3 lead to **130DE**, **130BE**, **1309E** and **1307E** in descending order. Each table repeats eight words twice. At **07517** the mask 003C followed by a right shift selects an even offset from 00 through 1E. Follow the selected word to a pair of six-byte sprite records. For example, 1307E holds 30FE, so the pair begins at **130FE**.
+
+## One word, three different instructions to the game
+
+Try **Burst** in the browser. The Stage 7 carrier exit code loads DI with 301C at **0734E**. Each time it finds a free object slot it adds the word at DI to the carrier's X and the word at DI+2 to Y. Both numbers are signed offsets from the carrier. The next instruction advances DI by **two** bytes.
+
+| Address | Raw word | Signed decimal | Use |
+| --- | --- | ---: | --- |
+| 1301C | 0014 | 20 | First X |
+| 1301E | 0008 | 8 | First Y and second X |
+| 13020 | FFE0 | −32 | Second Y and third X |
+| 13022 | 000A | 10 | Third Y and fourth X |
+| 13024 | FFD9 | −39 | Fourth Y and fifth X |
+
+The first three offsets are therefore (+20, +8), (+8, −32) and (−32, +10). Click either occurrence of +8 in the browser. Both take you to the same physical word. Eighteen independent pairs would take 72 bytes. This sequence occupies 38 bytes including its stop marker.
+
+The last pair is **0020, 8000**. The store at **0736E** happens before the comparison at **07374**. With a parent at X 0200 and Y 0100, the final object gets X 0220 and Y 8100. The setup alone cannot tell us how many explosions a player sees. Running this code with zero through twenty free slots gave exactly the smaller of the slot count and eighteen allocations.
+
+| Table | Where the CPU tests 8000 | Result |
+| --- | --- | --- |
+| 1301C | 07374, after writing Y | Finish the burst. The last object already contains the displacement |
+| 1611E | 0BF24, looking one word ahead | Rewind the drop list before 8000 can become an X coordinate |
+| 1627C | 0C154, before requesting a slot | Skip one floor gun. A separate zero word rewinds this schedule |
+
+### A fourth use in the tile map
+
+Select **Tiles**. At **0EB82** the code writes tile 0FA0, then reads the next word from **1452E**. It adds CL to AL and CH to AH separately. Here is the packed step that takes the writer from the bottom of one column to the top of the next.
+
+| Word | High byte | Low byte | Effect |
+| --- | --- | --- | --- |
+| 0100 | 00000001 (+1) | 00000000 (0) | Move down a row |
+| FD04 | 11111101 (−3) | 00000100 (+4) | Move up three rows and across one tile |
+| 8000 | 10000000 | 00000000 | Finish after the sixteenth write |
+
+With a starting offset of 30FC, the first column ends at 33FC. The next write lands at **3000**. A single sixteen-bit addition would have put it at 3100. The separate byte operations discard the horizontal carry. The original routine produced the expected sixteen addresses at starting offsets 3050, 30FC and FE50.
+
+## How the battleship chooses a shot
+
+Select **Turrets**. The six columns represent mounting configurations. Each row represents one direction from 0 to F. Click a cell to inspect its table word. A dot means the branch at **0DA5B** skips the allocation. A digit or A leads to a six-byte record containing X velocity, Y velocity and the art pointer.
+
+| Mount | Barrel art table | Firing table | Directions permitting fire |
+| ---: | --- | --- | ---: |
+| 0 | 17B4E | 17C30 | 7 |
+| 1 | 17B6E | 17C50 | 5 |
+| 2 | 17B8E | 17C70 | 7 |
+| 3 | 17BAE | 17C90 | 5 |
+| 4 | 17B8E | 17CB0 | 7 |
+| 5 | 17BCE | 17CD0 | 6 |
+
+Mounts 2 and 4 point to the same barrel art. Their firing tables occupy separate addresses but contain sixteen identical corresponding words. At **0DA49** the counter has to wrap through its seven-bit mask before the firing table is consulted. In an isolated test with that counter primed and a slot available, all 37 nonzero entries copied the expected three words into the new object. The other 59 bypassed allocation. The gameplay sample reached only twelve distinct entries at this reader.
+
+Stage 4 uses a different order. **0B04C** tests the previous value of BP+16 to decide whether to call the firing routine. Only afterwards does **0B071** read the new direction record at **15870**. The new sprite appears on this update and the firing permission takes effect on the next one.
+
+## Tracking the evidence
+
+The **Sampled reads** panel links a data row back to the instructions that fetched it. The sample covers startup, service, attract mode, a credited start and 45 gameplay checkpoints with automatic fire and player protection. Whole-bank checksum reads are excluded. A single instruction can read the same word repeatedly in one frame.
+
+**fields.csv** follows 937 distinct bytes across 31 source ranges. The 577 combinations of address, width and reader account for 569,834 accesses by 101 instructions. For example, the four reads beginning at **03CF4** each fetch two bytes from the box at **11438**. Each occurs 11,714 times in the sample. Together they explain eight distinct bytes. The range column groups related reads under the original block start. The row column takes you to the individual decoded record.
+
+| Start | How to follow the value |
+| --- | --- |
+| 11318 | The pointer selects the ship explosion sprite. The following word reloads the timer before the pointer advances at 0272E |
+| 11430 | Two indirect jumps share four near destinations. Entries 2 and 3 perform the same operations in separate routines at 02AD0 and 02AE9. The next eight bytes after the pointers are collision distances |
+| 115DE | Four banks of sixteen X,Y pairs feed the satellite position history. Compare the identical speed curves at 116DE and 1171E |
+| 11898 | Ten pointers select three-sprite groups. The separate span at 1183E controls the terrain loop |
+| 12D90 | Sixteen offsets move the builder's foreground probe temporarily. Compare 12D14, which offsets a sprite submission |
+| 13EE6 | Twice the remaining distance in 8.8 arithmetic gives a step of one 128th of the distance at selection time |
+| 13FC6 | Four incoming directions by four outgoing directions. Only perpendicular turns have a frame list |
+
+Within **10400–1FFFF**, 3,322 bytes remain unclassified in 67 ranges. None intersect the sampled reads. **unresolved.csv** preserves every such range. Future play may reach these bytes through a different state or a rare branch. The other seven external regions cover sound and interleaved data, map blocks, demo inputs and palettes.
+
 ## Reading the addresses
 
-Numbers in the discussion are hexadecimal unless explicitly marked decimal. The listing uses physical byte offsets, so entries remain searchable across segment boundaries. In the HTML, select an address for its incoming and outgoing references. Search by part of a symbol, such as carrier, or enter a physical address. Addresses inside an instruction or external data region select its starting row.
+Addresses, register values, masks and offsets are hexadecimal. Counts and sizes are decimal unless marked otherwise. The listing uses physical byte offsets, so entries remain searchable across segment boundaries. In the HTML, select an address for its incoming and outgoing references. Search by part of a symbol, such as carrier, or enter a physical address. Addresses inside an instruction or external data region select its starting row.
 
 | Physical range | Interpretation |
 | --- | --- |
@@ -111,7 +214,7 @@ A linked object's word at BP+00 is its near callback IP. BP+04 and BP+08 hold X 
 
 ## Verification
 
-Run `py check_indexes.py` from the extracted folder to check the event fields, reference destinations and movement totals against the listing. This check uses the Python standard library and needs no ROM. The separate assembly check below compares the machine bytes.
+Run `py check_indexes.py` from the extracted folder to check the event fields, reference destinations, movement totals, sprite bytes, Force selectors and read coverage against the listing. This check uses the Python standard library and needs no ROM. The separate assembly check below compares the machine bytes.
 
 The original World parent ZIP is required only for verification or assembly. A merged ZIP works if the four World chips are at its root. The verifier reads only rt_r-l0-b.3b, rt_r-h0-b.1b, rt_r-l1-b.3c and rt_r-h1-b.1c. The low chip supplies even bytes and the high chip supplies odd bytes in each pair.
 
@@ -119,27 +222,32 @@ From a Windows command prompt with Python installed, check the supplied image wi
 
     py verify.py rtype.zip
 
-For a complete comparison use an x86 GNU binutils installation with as and objcopy on the path. Tested under Linux with GNU binutils 2.44. Under WSL, run the following from the extracted folder.
+For a complete comparison use an x86 GNU binutils installation with as and objcopy on the path. Under WSL, run the following from the extracted folder.
 
     python3 verify.py rtype.zip --assemble
 
-The verifier checks SHA-256, assembles in a temporary directory and compares every byte. It leaves the original archive untouched. The assembled image matched all 262,144 bytes, CRC32 89202CFB. Of these, 161,111 bytes come from 29 external data ranges via .incbin. The comparison verifies layout and encoding. It cannot establish the meaning of every instruction.
+The verifier checks SHA-256, assembles in a temporary directory and compares every byte. It leaves the original archive untouched. The assembled image matched all 262,144 bytes, CRC32 89202CFB. Of these, 130,298 bytes come from 74 external data ranges via .incbin. The comparison verifies layout and encoding. It cannot establish the meaning of every instruction.
 
 The NEC instruction ADD4S is encoded as 0F 20. A modern x86 decoder can swallow the following byte as a control-register operand. The macro preserves the two-byte instruction at 05521, 05542, 05562, 05580, 0ECEF and 0ED09. JMP16 preserves the original near jump when a short jump would also fit. Explicit byte and word directives retain alternative encodings where GNU as otherwise chooses different bytes. The decoded instruction appears alongside them. The {load} prefix selects an encoding direction in GNU as.
 
 ## Evidence and limits
 
-The listing contains 23,280 instruction starts across 67,282 bytes. Of these, 13,118 starts were observed during sampled runs, 8,563 more were identified through static control flow or known entry points and 1,599 were decoded linearly between identified blocks. Linear regions deserve the most scrutiny. A byte match alone cannot exclude embedded data.
+The listing contains 23,280 instruction starts across 67,282 bytes. Of these, 13,118 starts were observed during sampled runs, 8,583 more were identified through static control flow or known entry points and 1,579 were decoded linearly between identified blocks. Linear regions deserve the most scrutiny. A byte match alone cannot exclude embedded data.
 
-All 2,601 direct calls resolve to 209 named destinations. The 856 descriptive labels include internal states and entry points. They are reconstructed names. The 2,332 generic loc labels include branch targets, internal positions and unresolved code. Routine names describe observed operations or inferred roles, not original developer symbols. The reference index includes direct transfers, selected callback assignments, vectors and decoded tables. Computed destinations may have additional callers. Event and script references originate at the record start. The sound CPU program and external data regions are outside the V30 instruction listing.
+All 2,601 direct calls resolve to 209 named destinations. The 934 descriptive labels include internal states and entry points. They are reconstructed names. The 2,357 generic loc labels include branch targets, internal positions and unresolved code. Routine names describe observed operations or inferred roles, not original developer symbols. The reference index includes direct transfers, selected callback assignments, vectors and decoded tables. Computed destinations may have additional callers. Event and script references originate at the record start. The sound CPU program and external data regions are outside the V30 instruction listing.
 
 | File | Contents |
 | --- | --- |
 | symbols.csv | Physical address, CS and IP, symbol, reference count and evidence at that address |
-| references.csv | 9,904 references including inferred table dispatches |
-| ram.csv | 119 named offsets and their physical addresses |
+| references.csv | 13,906 references including inferred table dispatches |
+| ram.csv | 127 named offsets and their physical addresses |
 | events.csv | 787 scroll records with binary fields. Import as text to preserve leading zeros |
 | movement.csv | Segment lengths, displacement in game coordinates, directory reference counts and decoded steps |
+| force.csv | All 576 selector words with object slot, attachment state, power, colour offset and target |
+| sprites.csv | 1,338 six-byte descriptors. Evidence comes from 855 sampled records, 18 direct references and 465 inferred from layout |
+| fields.csv | Selected field meanings, source ranges, data addresses, access counts and reader instructions |
+| reads.csv | Physical data address, width, reader address, access count and containing listing row |
+| unresolved.csv | Unclassified ranges in the main data bank with unique byte coverage and reader addresses |
 | regions.csv | Inclusive ranges imported from the original program. Names identify the start and may cover additional tables |
 
 The original game and program belong to their respective rights holders. This study includes no ROM archive or standalone program image.

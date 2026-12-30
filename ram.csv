@@ -2,9 +2,14 @@ offset_hex,physical_hex,name
 0000,40000,main_handler
 0024,40024,ship_x
 0028,40028,ship_y
+003C,4003C,weapon_column
+003E,4003E,weapon_power
+003F,4003F,force_attached
 0056,40056,ship_rectangle
 0057,40057,ship_hit
 0076,40076,force_rectangle
+0098,40098,force_fire
+0099,40099,spread_request
 00A8,400A8,seeker_a
 00B4,400B4,target_1
 00B6,400B6,missile_a
@@ -38,6 +43,7 @@ offset_hex,physical_hex,name
 2EC5,42EC5,front_y
 2EC9,42EC9,back_x
 2ECD,42ECD,back_y
+2ED0,42ED0,scroll_step
 2ED8,42ED8,job_read
 2EDA,42EDA,job_write
 2EDC,42EDC,sound_read
@@ -68,6 +74,7 @@ offset_hex,physical_hex,name
 2F1A,42F1A,screen_flip
 2F1B,42F1B,cabinet
 2F1C,42F1C,paused
+2F1D,42F1D,logo_stop
 2F1F,42F1F,two_players
 2F20,42F20,active_side
 2F21,42F21,controls_now
@@ -80,6 +87,7 @@ offset_hex,physical_hex,name
 2F29,42F29,random_b
 2F2A,42F2A,random_c
 2F2B,42F2B,switches
+2F2D,42F2D,later_loop
 2F2E,42F2E,rank
 2F32,42F32,lives_p1
 2F34,42F34,score_p1
