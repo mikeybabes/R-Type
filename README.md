@@ -1,6 +1,6 @@
 # R-Type · Inside the NEC V30
 
-An annotated disassembly of the Irem M72 World parent program. Open **RType_V30.html** locally to explore the code without installing anything. **RType_V30.asm** is the editable GNU assembler source in Intel syntax. The HTML is a snapshot and does not update when you edit the source.
+An annotated disassembly of the Irem M72 World parent program. **[Explore the annotated V30 disassembly online](https://mikeybabes.github.io/R-Type/RType_V30.html)** or open **RType_V30.html** locally to explore the code without installing anything. **RType_V30.asm** is the editable GNU assembler source in Intel syntax. The HTML is a snapshot and does not update when you edit the source.
 
 ## Follow one enemy from four bytes to the screen
 
